@@ -7,6 +7,7 @@
 
 let pipWindow = null;
 let els = null;
+let opening = null; // the request in progress, so two clicks never open two windows
 
 export function miniClockSupported() {
   return typeof window !== 'undefined' && 'documentPictureInPicture' in window;
@@ -86,10 +87,15 @@ function css() {
  * @param {() => void} opts.onUndo    the Undo button shown after finishing
  * @param {string} opts.title
  */
-export async function openMiniClock({ onToggle, onUndo, title = 'Daily TimeTrack', undoLabel = 'Undo' }) {
+export async function openMiniClock(opts) {
   if (!miniClockSupported()) return false;
   if (miniClockOpen()) { pipWindow.focus?.(); return true; }
+  if (opening) return opening;
+  opening = doOpen(opts).finally(() => { opening = null; });
+  return opening;
+}
 
+async function doOpen({ onToggle, onUndo, title = 'Daily TimeTrack', undoLabel = 'Undo' }) {
   pipWindow = await window.documentPictureInPicture.requestWindow({ width: 320, height: 124 });
   const doc = pipWindow.document;
   doc.title = title;

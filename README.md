@@ -34,6 +34,8 @@ It is a **Progressive Web App (PWA)**: a website that you can install like an ap
 | **v1.2:** Timeline bar per day, plus **Added** / **Edited** / **+1 day** tags on sessions | ✅ Done |
 | **v1.2:** Edit form with separate date and time fields, live "new duration" and "was" | ✅ Done |
 | **v1.2:** Redesigned mini clock: Working, Not started, *Forgot to finish?* (12 h+), *Saved · Undo*, compact when made narrow, dark mode | ✅ Done |
+| **v1.3:** **Today / History tabs**: Today shows today's sessions (plus a session still running from yesterday); History shows one row per earlier day: Day · Sessions · First start – last finish · Total. Tap a row to see and edit that day's sessions | ✅ Done |
+| **v1.3:** **Periods**: choose a start date and a length (7, 14, 20, 30, 60 or 90 days). When a period ends the app asks once: *Save copy & clear*, *Clear without a copy* or *Remind me tomorrow*. *Start new period…* lets you restart any time | ✅ Done |
 | Sync between Windows and iPhone | ⏳ **Phase 2 – planned, not built.** See `docs/PHASE2-SUPABASE.md` |
 
 > **Until Phase 2:** each device keeps its **own separate data**. Sessions recorded on the iPhone won't appear on Windows. You can copy data between devices with **Export backup** and **Import backup**. Import replaces the data on the device you import into.
@@ -73,6 +75,7 @@ What you'll see:
 - **Safe by default:** nothing starts or stops unless you tap a button. Pressing **Esc**, "Not now" or "Keep going" changes nothing.
 - **"Finish at 6:02 PM (when you locked the PC)"** only appears when the app was open at the moment you locked, so it knows the time.
 - **Quiet period:** after a question, it won't ask again for 10 minutes, and locks shorter than 5 minutes are ignored.
+- **When the app opens** (for example at sign-in, with Edge's auto-start), it also asks the same question. Reloading the page doesn't.
 
 ### Mini clock
 
@@ -84,7 +87,20 @@ Click **Mini clock** (top-right of the timer) to open a small window that **stay
 - **Saved · 2h 15m:** for 6 seconds after you finish, with **Undo** (reopens the session).
 - **Compact:** drag the window narrower and it keeps just the timer and the button.
 
-It opens by itself whenever you press **Start** (main button, mini clock, or a check-in) and after **Keep going**, so while you work you can just minimize the app and the mini clock stays on top. (Browsers don't allow it to open on its own when you minimize; the Start click is what makes it possible.) It closes if you close the main app window; minimizing the main window is fine. It works in Edge and Chrome on a computer (not on iPhone).
+It opens by itself on your first click in the app when a session is already running (for example right after the app starts with Windows), and whenever you press **Start** (main button, mini clock, or a check-in) and after **Keep going**, so while you work you can just minimize the app and the mini clock stays on top. (Browsers don't allow it to open on its own when you minimize; the Start click is what makes it possible.) It closes if you close the main app window; minimizing the main window is fine. It works in Edge and Chrome on a computer (not on iPhone).
+
+### Periods: keeping only recent days (v1.3)
+
+Nothing is ever deleted until you start a period. To start one, click **Start a period…** (footer, or the top of the History tab), pick the **start date** and the **length** (20 days by default).
+
+- The footer shows where you are, e.g. *Period Dec 16 – Jan 4 · day 6 of 20*.
+- When the period is over, the next time you open the app it asks once:
+  - **Save copy & clear**: downloads a backup file of the old sessions (to your Downloads folder), deletes them, and starts the next period.
+  - **Clear without a copy**: the same, without the file.
+  - **Remind me tomorrow**: keeps everything; it asks again the next day.
+- **Start new period…** at any time: shows exactly how many sessions would be deleted before you confirm (**Save copy & delete**, **Delete**, or **Cancel**).
+- A session that is still running is **never** deleted.
+- A saved copy can be brought back with **Import backup** (History tab). Note that Import replaces what's on the device.
 
 ### Layout (v1.2.4)
 
@@ -197,6 +213,8 @@ Everything lives in the browser's **localStorage** under two keys:
 | `lockedAt` | When the PC was last locked (used for "Finish at lock time"); cleared after each check-in. |
 | `lastCheckinAt` | When the last check-in question was shown (used for the 10-minute quiet period). |
 | `autoMiniClock` | Optional. Set to `false` to stop the mini clock from opening by itself after a check-in. |
+| `period` | v1.3: `{ "start": "2026-12-16", "length": 20 }`, the current period (absent until you start one). |
+| `periodSnooze` | v1.3: the day you chose *Remind me tomorrow*, so it doesn't ask again that day. |
 
 If the saved data is ever unreadable, the app keeps a copy under `dtt.v1.data.corrupt.<time>` instead of discarding it.
 
@@ -215,6 +233,7 @@ daily-timetrack/
 │   ├── sessions.js            The rules: start, finish, restart, edit, reopen, delete
 │   ├── storage.js             Saving/loading (swap point for Phase 2 sync)
 │   ├── time.js                Date/time math and formatting
+│   ├── period.js              Period date math (v1.3)
 │   ├── checkin.js             Rules for "Start the clock?" / "Still working?"
 │   ├── miniclock.js           Floating always-on-top mini clock
 │   ├── i18n.js                English + Spanish text
@@ -239,7 +258,7 @@ To add a language: copy the `en` block in `js/i18n.js`, translate the text, and 
 
 ## 7. Testing that was done
 
-**Automated rule tests** (`tests/`, 30 tests, including the check-in rules, adding sessions, overlaps and tags). They were run in 5 timezones: Mexico City, New York, India, New Zealand and UTC. All pass. To run them yourself (optional, needs Node.js): `npm test`.
+**Automated rule tests** (`tests/`, 34 tests, including periods and clearing old sessions, including the check-in rules, adding sessions, overlaps and tags). They were run in 5 timezones: Mexico City, New York, India, New Zealand and UTC. All pass. To run them yourself (optional, needs Node.js): `npm test`.
 
 **End-to-end browser tests** (real Chrome, Mexico City timezone, simulated clock), 38 checks, all passing:
 
@@ -261,6 +280,8 @@ To add a language: copy the `en` block in `js/i18n.js`, translate the text, and 
 **v1.1 browser tests** (25 checks, all passing, with a simulated screen lock/unlock): the check-in when Windows opens the app; "Start now"; "Still working?" after a long lock; *Finish at 6:02 PM* giving exactly 9h 02m; the over-12-hours warning; the quiet period; short locks ignored; "Not now", "Keep going" and Esc changing nothing; and the mini clock opening, ticking and starting/finishing a session.
 
 **v1.2 browser tests** (42 checks, all passing): bundled fonts load; the midnight session; editing with the new date/time fields; overlap blocked on edit and on add, with a suggested fix; adding an overnight session (next-day switch turns on by itself, saved on its start date, tagged Added and +1 day); a future finish refused; Reopen shown only on the latest session; the mini clock going Not started → Working → Saved → Undo → Forgot to finish?; Spanish. The 25 check-in checks were run again and pass.
+
+**v1.3 browser tests** (43 checks, all passing): opens on Today; a night shift from yesterday shows in Today; History rows (count, first start – last finish, total) and opening a row; editing from History; starting a period with and without deletions (Cancel deletes nothing; Delete removes only the earlier days; a future start date is refused); when a period ends: the question, *Remind me tomorrow* waits a day, *Save copy & clear* downloads exactly the old sessions, clears them, keeps the running session and starts the next period; Spanish. All earlier suites were re-run and pass.
 
 **Not yet tested on real hardware:** the Windows `.bat`/PowerShell files (the launcher and the reminder task; they couldn't be run in the build environment), real Windows lock detection in Edge, and installation on a physical iPhone. Please try them and report anything odd. If the reminder task doesn't fire, open **Task Scheduler → Task Scheduler Library → "Daily TimeTrack check-in"** to see its last result.
 

@@ -7,7 +7,8 @@ import {
 import { LocalStorageStore, STORAGE_KEY, SETTINGS_KEY, StorageError } from './storage.js';
 import { SessionService, SessionError, STATUS } from './sessions.js';
 import { shouldCheckIn, buildCheckIn, RETURN_AFTER_MS } from './checkin.js';
-import { miniClockSupported, openMiniClock, updateMiniClock } from './miniclock.js';
+import { PERIOD_LENGTHS, DEFAULT_PERIOD_LENGTH, addDays, periodEnd, periodStatus, validPeriod } from './period.js';
+import { miniClockSupported, miniClockOpen, openMiniClock, updateMiniClock } from './miniclock.js';
 import { t, setLanguage, getLocale, otherLanguage, applyStaticTranslations, getLanguage } from './i18n.js';
 
 const $ = (id) => document.getElementById(id);
@@ -87,7 +88,14 @@ function render() {
   }
   live.todayCount = sessions.filter((x) => x.startLocalDate === live.todayKey).length;
   renderTracker();
-  renderHistory(sessions);
+  // Today tab: today's sessions, plus a session still running from an earlier day (night shift).
+  const latestId = sessions[0]?.id;
+  const todaySessions = sessions.filter((s) => s.startLocalDate === live.todayKey || s.status === STATUS.ACTIVE);
+  renderHistory(todaySessions, { latestId, anyActive: !!live.active });
+  // History tab: one row per earlier day.
+  renderDays(sessions.filter((s) => s.startLocalDate < live.todayKey && s.status !== STATUS.ACTIVE));
+  renderPeriod();
+  renderTabs();
   renderReminders();
   $('popoutBtn').hidden = !miniClockSupported();
   tick();
@@ -111,10 +119,10 @@ function renderTracker() {
   }
 }
 
-function renderHistory(sessions) {
+function renderHistory(sessions, { latestId: latestOverall = null, anyActive: activeOverall = null } = {}) {
   const container = $('historyList');
   if (!sessions.length) {
-    container.innerHTML = `<p class="empty">${escapeHTML(t('historyEmpty'))}</p>`;
+    container.innerHTML = `<p class="empty">${escapeHTML(t('todayEmpty'))}</p>`;
     return;
   }
   // Group by the date the session STARTED.
@@ -125,8 +133,8 @@ function renderHistory(sessions) {
   }
   const keys = [...groups.keys()].sort().reverse();
   // Only the latest session can be reopened (otherwise time would be counted twice).
-  const latestId = sessions[0]?.id;
-  const anyActive = sessions.some((s) => s.status === STATUS.ACTIVE);
+  const latestId = latestOverall ?? sessions[0]?.id;
+  const anyActive = activeOverall ?? sessions.some((s) => s.status === STATUS.ACTIVE);
 
   container.innerHTML = keys.map((key) => {
     const items = groups.get(key);
@@ -206,7 +214,7 @@ function renderSession(s, { canReopen = false } = {}) {
 /** Runs every second while a session is active. Uses real timestamps every time. */
 function tick() {
   const now = new Date();
-  if (localDateKey(now) !== live.todayKey) { render(); return; } // crossed midnight: refresh labels
+  if (localDateKey(now) !== live.todayKey) { render(); maybePeriodEnd(); return; } // crossed midnight: refresh labels, maybe the period ended
 
   const active = live.active;
   const activeMs = active ? elapsedMs(active.startAt, null, now) : 0;
@@ -268,6 +276,233 @@ function onUndoFinish() {
     toast(t('toastReopened'));
   } catch (err) { showError(err); }
   lastSaved = null;
+  render();
+}
+
+
+// ---------- History tab: one row per day ----------
+const openDays = new Set(); // days whose sessions are shown (stays open across refreshes)
+let activeTab = 'today';
+
+function renderDays(sessions) {
+  const groups = new Map();
+  for (const s of sessions) {
+    if (!groups.has(s.startLocalDate)) groups.set(s.startLocalDate, []);
+    groups.get(s.startLocalDate).push(s);
+  }
+  const keys = [...groups.keys()].sort().reverse();
+  $('historyCount').textContent = keys.length ? t(keys.length === 1 ? 'daysOne' : 'daysMany', { n: keys.length }) : '';
+  const box = $('daysTable');
+  if (!keys.length) {
+    box.innerHTML = `<p class="history-empty">${escapeHTML(t('historyEmptyDays'))}</p>`;
+    return;
+  }
+  const chevron = '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  const rows = keys.map((key) => {
+    const items = groups.get(key).slice().sort((a, b) => (a.startAt < b.startAt ? -1 : 1));
+    const total = items.reduce((sum, s) => sum + roundMin(elapsedMs(s.startAt, s.endAt)), 0);
+    const first = parseISO(items[0].startAt);
+    const lastEnd = items.reduce((m, s) => (s.endAt && s.endAt > m ? s.endAt : m), items[0].endAt);
+    const range = `${fmt.time(first)} – ${lastEnd ? fmt.time(parseISO(lastEnd)) : ''}`;
+    const open = openDays.has(key);
+    const detail = open ? `<div class="day-detail" id="detail-${key}">${items.map(renderDetail).join('')}</div>` : '';
+    return `
+      <button type="button" class="day-row" data-day-row="${key}" aria-expanded="${open}" aria-controls="detail-${key}">
+        <span class="dr-day">${escapeHTML(fmt.dateShort(dateFromKey(key)))}</span>
+        <span class="dr-count">${items.length}</span>
+        <span class="dr-range">${escapeHTML(range)}</span>
+        <span class="dr-total">${escapeHTML(hm(total))}</span>
+        <span class="dr-chev">${chevron}</span>
+      </button>${detail}`;
+  }).join('');
+  box.innerHTML = `
+    <div class="days">
+      <div class="days-head" aria-hidden="true">
+        <span>${escapeHTML(t('colDay'))}</span><span style="text-align:center">${escapeHTML(t('colSessions'))}</span>
+        <span class="dh-range">${escapeHTML(t('colRange'))}</span><span style="text-align:right">${escapeHTML(t('colTotal'))}</span><span></span>
+      </div>${rows}
+    </div>`;
+}
+
+function renderDetail(s) {
+  const start = parseISO(s.startAt); const end = parseISO(s.endAt);
+  const nextDay = dayDiff(s.startLocalDate, localDateKey(end));
+  const tags = [];
+  if (nextDay > 0) tags.push(['tag-nextday', t('nextDay', { n: nextDay })]);
+  if (s.source === 'manual') tags.push(['tag-manual', t('tagAdded')]);
+  if (s.edited) tags.push(['tag-edited', t('tagEdited')]);
+  return `
+    <div class="detail-row" data-id="${escapeHTML(s.id)}">
+      <span class="detail-range">${escapeHTML(fmt.time(start))} → ${escapeHTML(nextDay ? fmt.dateTime(end) : fmt.time(end))}</span>
+      ${tags.map(([c, l]) => `<span class="tag ${c}">${escapeHTML(l)}</span>`).join('')}
+      <span class="detail-dur">${escapeHTML(hm(elapsedMs(s.startAt, s.endAt)))}</span>
+      <button type="button" data-action="edit">${escapeHTML(t('edit'))}</button>
+      <button type="button" data-action="adjust">${escapeHTML(t('adjustFinish'))}</button>
+      <button type="button" data-action="delete">${escapeHTML(t('delete'))}</button>
+    </div>`;
+}
+
+function onDaysClick(event) {
+  const row = event.target.closest('[data-day-row]');
+  if (row) {
+    const key = row.dataset.dayRow;
+    if (openDays.has(key)) openDays.delete(key); else openDays.add(key);
+    render();
+    document.querySelector(`[data-day-row="${key}"]`)?.focus();
+    return;
+  }
+  onHistoryAction(event); // Edit / Adjust finish / Delete inside an opened day
+}
+
+function renderTabs() {
+  const today = activeTab === 'today';
+  $('tabToday').setAttribute('aria-selected', String(today));
+  $('tabHistory').setAttribute('aria-selected', String(!today));
+  $('historyList').hidden = !today;
+  $('historyPanel').hidden = today;
+  $('addBtn').hidden = !today;
+  $('footerPeriod').hidden = !today; // History shows the period at the top instead
+}
+
+function selectTab(tab) {
+  activeTab = tab;
+  renderTabs();
+  (tab === 'today' ? $('tabToday') : $('tabHistory')).focus();
+}
+
+// ---------- periods ----------
+const fmtShort = (key) => new Intl.DateTimeFormat(getLocale(), { month: 'short', day: 'numeric' }).format(dateFromKey(key));
+const rangeText = (a, b) => `${fmtShort(a)} – ${fmtShort(b)}`;
+
+function currentPeriod() {
+  return validPeriod(settings.period) ? settings.period : null;
+}
+
+function renderPeriod() {
+  const p = currentPeriod();
+  let text = '';
+  if (p) {
+    const st = periodStatus(p, live.todayKey);
+    text = st.ended ? t('periodLineEnded', { range: rangeText(st.start, st.end) })
+      : t('periodLine', { range: rangeText(st.start, st.end), day: st.day, length: st.length });
+  }
+  $('periodText').textContent = text;
+  $('periodBannerText').textContent = text || t('noPeriod');
+  const label = p ? t('startNewPeriod') : t('startPeriod');
+  $('periodBtn').textContent = label;
+  $('periodBannerBtn').textContent = label;
+}
+
+/** Download a backup file containing just these sessions. */
+function downloadSessions(list, name) {
+  const data = { app: 'Daily TimeTrack', exportedAt: new Date().toISOString(), schemaVersion: 1, sessions: list };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function distinctDays(list) {
+  return new Set(list.map((s) => s.startLocalDate)).size;
+}
+
+let periodEndShowing = false;
+/** When a period is over, ask (once a day) whether to clear the old sessions. */
+async function maybePeriodEnd() {
+  const p = currentPeriod();
+  if (!p || periodEndShowing) return;
+  const today = localDateKey(new Date());
+  const st = periodStatus(p, today);
+  if (!st.ended || settings.periodSnooze === today) return;
+  const toDelete = service.sessionsBefore(st.nextStart);
+  const roll = () => { settings.period = { start: st.nextStart, length: p.length }; delete settings.periodSnooze; saveSettings(settings); };
+  if (!toDelete.length) { roll(); render(); return; } // nothing to clear: just move on to the new period
+
+  const oldRange = rangeText(p.start, addDays(st.nextStart, -1));
+  $('periodEndBody').textContent = t('periodEndBody', { range: oldRange, n: toDelete.length, days: distinctDays(toDelete) });
+  $('periodEndNote').textContent = t('periodNextNote', { range: rangeText(st.nextStart, periodEnd(st.nextStart, p.length)), length: p.length })
+    + (live.active ? ` ${t('periodRunningNote')}` : '');
+  $('periodEndHint').textContent = t('periodEndHint', { n: toDelete.length });
+  ['confirmDialog', 'editDialog', 'addDialog', 'newPeriodDialog'].forEach((id) => { if ($(id).open) $(id).close(); });
+  const dlg = $('periodEndDialog');
+  dlg.returnValue = '';
+  periodEndShowing = true;
+  dlg.showModal();
+  $('periodEndLater').focus(); // safest default
+  const choice = await new Promise((resolve) => dlg.addEventListener('close', () => resolve(dlg.returnValue), { once: true }));
+  periodEndShowing = false;
+
+  if (choice === 'copy' || choice === 'clear') {
+    if (choice === 'copy') downloadSessions(toDelete, `daily-timetrack-${p.start}-to-${addDays(st.nextStart, -1)}.json`);
+    const n = service.purgeBefore(st.nextStart);
+    roll();
+    openDays.clear();
+    toast(t('toastCleared', { n }));
+  } else {
+    settings.periodSnooze = today; // "Remind me tomorrow" (or closed): ask again tomorrow
+    saveSettings(settings);
+  }
+  render();
+}
+
+// Start new period dialog
+let newPeriodLength = DEFAULT_PERIOD_LENGTH;
+
+function openNewPeriodDialog() {
+  const today = localDateKey(new Date());
+  $('periodStart').value = today;
+  $('periodStart').max = today;
+  newPeriodLength = currentPeriod()?.length || DEFAULT_PERIOD_LENGTH;
+  $('periodLengths').innerHTML = PERIOD_LENGTHS.map((n) =>
+    `<button type="button" class="chip" role="radio" data-len="${n}" aria-checked="${n === newPeriodLength}">${n}</button>`).join('');
+  updateNewPeriod();
+  $('newPeriodDialog').showModal();
+  $('periodStart').focus();
+}
+
+function newPeriodPlan() {
+  const start = $('periodStart').value;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || start > localDateKey(new Date())) return null;
+  return { start, length: newPeriodLength, toDelete: service.sessionsBefore(start) };
+}
+
+function updateNewPeriod() {
+  const plan = newPeriodPlan();
+  const warn = $('periodWarning');
+  const primary = $('periodSaveDelete');
+  if (!plan) {
+    $('periodPreview').textContent = t('err_INVALID_DATE');
+    warn.hidden = true; primary.disabled = true; $('periodDeleteOnly').hidden = true;
+    return;
+  }
+  primary.disabled = false;
+  $('periodPreview').innerHTML = escapeHTML(t('periodPreview', { range: '' })) + `<strong>${escapeHTML(`${fmt.date(dateFromKey(plan.start))} – ${fmt.date(dateFromKey(periodEnd(plan.start, plan.length)))}`)}</strong>`;
+  const n = plan.toDelete.length;
+  warn.hidden = !n;
+  $('periodDeleteOnly').hidden = !n;
+  primary.textContent = n ? t('saveCopyDelete') : t('startPeriodBtn');
+  if (n) {
+    const first = plan.toDelete[0].startLocalDate; const last = plan.toDelete[n - 1].startLocalDate;
+    $('periodWarningText').textContent = t('periodDeletes', { n, range: first === last ? fmtShort(first) : rangeText(first, last), days: distinctDays(plan.toDelete) });
+  }
+}
+
+function applyNewPeriod(withCopy) {
+  const plan = newPeriodPlan();
+  if (!plan) return;
+  let removed = 0;
+  if (plan.toDelete.length) {
+    if (withCopy) downloadSessions(plan.toDelete, `daily-timetrack-before-${plan.start}.json`);
+    removed = service.purgeBefore(plan.start);
+  }
+  settings.period = { start: plan.start, length: plan.length };
+  delete settings.periodSnooze;
+  saveSettings(settings);
+  openDays.clear();
+  $('newPeriodDialog').close();
+  toast(removed ? t('toastPeriodCleared', { n: removed }) : t('toastPeriodStarted'));
   render();
 }
 
@@ -641,7 +876,7 @@ function showCheckinDialog(info, active) {
 
 /** Ask the right question. source: 'launch' (opened by Windows), 'unlock', or 'return'. */
 async function runCheckIn(source) {
-  if (checkinShowing) return;
+  if (checkinShowing || periodEndShowing) return;
   refreshSettings();
   const now = new Date();
   if (!shouldCheckIn({ now, lastCheckinAt: settings.lastCheckinAt, lockedAt: settings.lockedAt, source })) {
@@ -786,6 +1021,25 @@ function init() {
     if (active) openEditDialog(active, 'edit'); else render();
   });
   $('historyList').addEventListener('click', onHistoryAction);
+  $('daysTable').addEventListener('click', onDaysClick);
+  $('tabToday').addEventListener('click', () => selectTab('today'));
+  $('tabHistory').addEventListener('click', () => selectTab('history'));
+  document.querySelector('.tabs').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); selectTab(activeTab === 'today' ? 'history' : 'today'); }
+  });
+  $('periodBtn').addEventListener('click', openNewPeriodDialog);
+  $('periodBannerBtn').addEventListener('click', openNewPeriodDialog);
+  $('periodLengths').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-len]');
+    if (!chip) return;
+    newPeriodLength = Number(chip.dataset.len);
+    $('periodLengths').querySelectorAll('[data-len]').forEach((c) => c.setAttribute('aria-checked', String(c === chip)));
+    updateNewPeriod();
+  });
+  $('periodStart').addEventListener('input', updateNewPeriod);
+  $('newPeriodForm').addEventListener('submit', (e) => { e.preventDefault(); applyNewPeriod(true); });
+  $('periodDeleteOnly').addEventListener('click', () => applyNewPeriod(false));
+  $('periodCancel').addEventListener('click', () => $('newPeriodDialog').close());
   $('editForm').addEventListener('submit', submitEdit);
   $('editForm').addEventListener('input', updateEditPreview);
   $('addBtn').addEventListener('click', openAddDialog);
@@ -828,7 +1082,18 @@ function init() {
   render();
   live.timerId = setInterval(tick, 1000); // live timer, mini clock, midnight roll-over
   if (settings.remindersOn) startLockDetection();
-  if (openedForCheckin) runCheckIn('launch');
+  // Opening the app (not a reload) with reminders on also asks "Start the clock?" / "Still working?".
+  // Answering is the click the browser needs to show the mini clock.
+  const navType = performance.getEntriesByType?.('navigation')?.[0]?.type;
+  const wantsCheckin = openedForCheckin || (settings.remindersOn && navType !== 'reload');
+  // First the end-of-period question (if a period just ended), then the check-in.
+  maybePeriodEnd().then(() => { if (wantsCheckin) runCheckIn('launch'); });
+
+  // The browser only allows the floating mini clock after a click. If a session is running when the
+  // app opens, the first click anywhere in the app opens it (that click still does its normal job).
+  document.addEventListener('click', () => {
+    if (live.active && !miniClockOpen()) autoOpenMiniClock();
+  }, { capture: true, once: true });
 
   // Ask the browser to keep our data even when disk space is low (best effort).
   navigator.storage?.persist?.().catch(() => {});

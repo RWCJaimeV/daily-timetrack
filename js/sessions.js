@@ -266,6 +266,33 @@ export class SessionService {
     return true;
   }
 
+  /**
+   * Sessions that a new period starting on `dateKey` would delete:
+   * completed sessions that started before that day. A running session is never included.
+   */
+  sessionsBefore(dateKey) {
+    return this._visible(this.store.load())
+      .filter((s) => s.startLocalDate < dateKey && s.status !== STATUS.ACTIVE)
+      .sort((a, b) => (a.startAt < b.startAt ? -1 : 1));
+  }
+
+  /**
+   * Permanently remove everything that started before `dateKey` (completed sessions and old
+   * deletion markers). The running session is always kept. Returns how many sessions were removed.
+   */
+  purgeBefore(dateKey) {
+    const data = this.store.load();
+    const before = data.sessions.length;
+    let removedVisible = 0;
+    data.sessions = data.sessions.filter((s) => {
+      const keep = s.startLocalDate >= dateKey || (!s.deletedAt && s.status === STATUS.ACTIVE);
+      if (!keep && !s.deletedAt) removedVisible += 1;
+      return keep;
+    });
+    if (data.sessions.length !== before) this.store.save(data);
+    return removedVisible;
+  }
+
   /** Replace everything with imported data (validated first). */
   importData(raw) {
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.sessions)) throw new SessionError('BAD_IMPORT');

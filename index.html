@@ -69,26 +69,41 @@
         </div>
       </section>
 
-      <!-- History -->
-      <section class="history" aria-labelledby="historyTitle">
-        <div class="history-head">
-          <h2 id="historyTitle" data-i18n="history">History</h2>
+      <!-- Today / History tabs -->
+      <section class="history">
+        <div class="history-head tabs-row">
+          <div class="tabs" role="tablist" aria-label="Sessions">
+            <button type="button" role="tab" class="tab" id="tabToday" aria-selected="true" aria-controls="historyList" data-i18n="tabToday">Today</button>
+            <button type="button" role="tab" class="tab" id="tabHistory" aria-selected="false" aria-controls="historyPanel"><span data-i18n="history">History</span> <span class="tab-count" id="historyCount"></span></button>
+          </div>
           <button type="button" class="add-btn" id="addBtn">
             <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
             <span data-i18n="addSession">Add session</span>
           </button>
         </div>
-        <div id="historyList" class="history-list" tabindex="0" aria-label="Sessions"></div>
+        <!-- Today: today's sessions (and a session still running from an earlier day) -->
+        <div id="historyList" class="history-list" role="tabpanel" aria-labelledby="tabToday" tabindex="0"></div>
+        <!-- History: one row per earlier day -->
+        <div id="historyPanel" class="history-list" role="tabpanel" aria-labelledby="tabHistory" tabindex="0" hidden>
+          <div class="period-banner" id="periodBanner">
+            <span id="periodBannerText"></span>
+            <button type="button" class="link-btn" id="periodBannerBtn"></button>
+          </div>
+          <div id="daysTable"></div>
+          <div class="history-tools">
+            <button type="button" class="link-btn" id="exportBtn" data-i18n="exportBackup">Export backup</button>
+            <button type="button" class="link-btn" id="importBtn" data-i18n="importBackup">Import backup</button>
+            <input type="file" id="importFile" accept="application/json,.json" hidden>
+          </div>
+        </div>
       </section>
     </main>
 
     <footer class="footer">
       <div class="footer-actions">
-        <button type="button" class="link-btn" id="exportBtn" data-i18n="exportBackup">Export backup</button>
-        <button type="button" class="link-btn" id="importBtn" data-i18n="importBackup">Import backup</button>
+        <span class="footer-period" id="footerPeriod"><span id="periodText"></span><button type="button" class="link-btn" id="periodBtn"></button></span>
         <button type="button" class="link-btn" id="remindersBtn"></button>
         <button type="button" class="link-btn" id="langBtn" data-i18n="language">Español</button>
-        <input type="file" id="importFile" accept="application/json,.json" hidden>
       </div>
       <p class="footer-note"><span data-i18n="storageNote">Data is stored only on this device (Phase 1).</span> · v<span id="appVersion"></span></p>
     </footer>
@@ -174,6 +189,47 @@
         <button type="button" class="btn btn-ghost" id="addCancel" data-i18n="cancel">Cancel</button>
         <button type="submit" class="btn btn-primary" id="addSubmit" data-i18n="addSession">Add session</button>
       </div>
+    </form>
+  </dialog>
+
+  <!-- Start a new period -->
+  <dialog id="newPeriodDialog" class="dialog sheet">
+    <form id="newPeriodForm" novalidate>
+      <span class="sheet-grip" aria-hidden="true"></span>
+      <h3 data-i18n="newPeriodTitle">Start new period</h3>
+      <p class="dialog-sub" data-i18n="newPeriodSub">Sessions before the start date are deleted. Sessions from that day on are kept.</p>
+      <label class="field"><span data-i18n="periodStartDate">Start date</span><input type="date" id="periodStart"></label>
+      <fieldset class="field-group">
+        <legend data-i18n="periodLength">Length (days)</legend>
+        <div class="chips" id="periodLengths" role="radiogroup"></div>
+      </fieldset>
+      <p class="period-preview" id="periodPreview"></p>
+      <div class="warning-box" id="periodWarning" role="alert" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3 2 20h20L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4M12 17v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span id="periodWarningText"></span>
+      </div>
+      <div class="dialog-stack">
+        <button type="submit" class="btn btn-primary" id="periodSaveDelete" value="copy"></button>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-ghost btn-danger-text" id="periodDeleteOnly" data-i18n="delete">Delete</button>
+          <button type="button" class="btn btn-ghost" id="periodCancel" data-i18n="cancel">Cancel</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- A period has ended -->
+  <dialog id="periodEndDialog" class="dialog">
+    <form method="dialog">
+      <h3 data-i18n="periodEndedTitle">Period ended</h3>
+      <p id="periodEndBody"></p>
+      <div class="dialog-note" id="periodEndNote"></div>
+      <div class="dialog-stack">
+        <button value="copy" class="btn btn-primary" data-i18n="saveCopyClear">Save copy &amp; clear</button>
+        <button value="clear" class="btn btn-ghost btn-danger-text" data-i18n="clearNoCopy">Clear without a copy</button>
+        <button value="later" class="btn btn-ghost" id="periodEndLater" data-i18n="remindTomorrow">Remind me tomorrow</button>
+      </div>
+      <p class="dialog-hint" id="periodEndHint"></p>
     </form>
   </dialog>
 
