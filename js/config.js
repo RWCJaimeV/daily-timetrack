@@ -1,7 +1,7 @@
 // Daily TimeTrack — app configuration.
 // When you change any app file, bump APP_VERSION here AND CACHE_VERSION in sw.js
 // so installed copies pick up the update.
-export const APP_VERSION = '1.2.3';
+export const APP_VERSION = '1.2.4';
 
 // Sessions longer than this ask for confirmation when edited (likely a typo).
 export const LONG_SESSION_MS = 24 * 60 * 60 * 1000;

@@ -86,6 +86,10 @@ Click **Mini clock** (top-right of the timer) to open a small window that **stay
 
 It opens by itself whenever you press **Start** (main button, mini clock, or a check-in) and after **Keep going**, so while you work you can just minimize the app and the mini clock stays on top. (Browsers don't allow it to open on its own when you minimize; the Start click is what makes it possible.) It closes if you close the main app window; minimizing the main window is fine. It works in Edge and Chrome on a computer (not on iPhone).
 
+### Layout (v1.2.4)
+
+On a PC window, the header, the timer card, the History row and the footer stay in place, and only the list of sessions scrolls. Each day's title and time bar stick to the top of the list while you scroll through that day. On a phone, or a very short window, the whole page scrolls instead, so there's enough room to see your sessions.
+
 ### Several sessions a day, adding and editing (v1.2)
 
 - Press Start/Finish as many times as you like. Each round is its own session under the day it started; the bar under the date shows when you worked and the gaps.

@@ -244,3 +244,45 @@ button { cursor: pointer; }
 @media (max-width: 520px) {
   .tracker:has(.popout-btn:not([hidden])) { padding-top: 54px; }
 }
+
+/* ---------- v1.2.4: frozen header/timer/footer, only the session list scrolls ---------- */
+html, body { height: 100%; }
+body { overflow: hidden; }
+.app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+.app > main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tracker { flex: none; }
+.history { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 18px; }
+.history-head { flex: none; }
+.history-list {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  margin: 0 -6px; padding: 0 6px 12px; scrollbar-width: thin; scrollbar-color: var(--tan) transparent;
+}
+.history-list:focus-visible { outline: 2px solid var(--red); outline-offset: -2px; border-radius: var(--radius); }
+.history-list::-webkit-scrollbar { width: 8px; }
+.history-list::-webkit-scrollbar-thumb { background: var(--tan); border-radius: 4px; }
+/* Each day's title and time bar stay visible while you scroll through that day. */
+.day-sticky { position: sticky; top: 0; z-index: 1; background: var(--bg); padding-top: 4px; margin: 0 -6px; padding-left: 6px; padding-right: 6px; }
+.day-sticky .timeline-scale { padding-bottom: 8px; }
+/* Compact footer, frozen at the bottom. */
+.footer { flex: none; margin-top: 0; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--bg); }
+.footer-actions { margin-bottom: 2px; gap: 6px 14px; }
+.footer-actions .link-btn { padding: 4px 2px; font-size: .82rem; }
+.footer-note { font-size: .72rem; }
+.app { padding-bottom: 0; }
+.toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+/* Slightly tighter timer card so more sessions fit. */
+.tracker { padding-top: 20px; padding-bottom: 18px; }
+.timer { font-size: clamp(3.6rem, 17vw, 5.75rem); margin: 10px 0 6px; }
+.main-btn { margin-top: 12px; padding: 15px 24px; }
+@media (max-width: 520px) { .tracker:has(.popout-btn:not([hidden])) { padding-top: 50px; } }
+
+/* Phones and very short windows: scroll the whole page instead (the frozen layout would leave too little room for sessions). */
+@media (max-height: 640px), (max-width: 599px) {
+  html, body { height: auto; }
+  body { overflow: visible; overflow-x: hidden; }
+  .app { height: auto; }
+  .app > main, .history { display: block; }
+  .history-list { overflow: visible; margin: 0; padding: 0; }
+  .day-sticky { position: static; }
+  .footer { border-top: 0; }
+}

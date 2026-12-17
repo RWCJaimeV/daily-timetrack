@@ -134,11 +134,13 @@ function renderHistory(sessions) {
     const count = t(items.length === 1 ? 'sessionsOne' : 'sessionsMany', { n: items.length });
     return `
       <section class="day" data-day="${key}">
-        <div class="day-head">
-          <span class="day-title">${escapeHTML(fmt.date(dateFromKey(key)))}</span>
-          <span class="day-total"><span data-day-total="${key}">${escapeHTML(hm(total))}</span> ${escapeHTML(t('totalWord'))} · ${escapeHTML(count)}</span>
+        <div class="day-sticky">
+          <div class="day-head">
+            <span class="day-title">${escapeHTML(fmt.date(dateFromKey(key)))}</span>
+            <span class="day-total"><span data-day-total="${key}">${escapeHTML(hm(total))}</span> ${escapeHTML(t('totalWord'))} · ${escapeHTML(count)}</span>
+          </div>
+          ${renderTimeline(key, items)}
         </div>
-        ${renderTimeline(key, items)}
         ${items.map((s) => renderSession(s, { canReopen: !anyActive && s.id === latestId })).join('')}
       </section>`;
   }).join('');
@@ -210,7 +212,10 @@ function tick() {
   const activeMs = active ? elapsedMs(active.startAt, null, now) : 0;
 
   $('timer').textContent = formatClock(activeMs);
-  document.title = active ? `● ${formatClock(activeMs)} · ${t('appName')}` : t('appName');
+  // Installed app: Edge already shows "Daily TimeTrack - " before the title, so don't repeat the name.
+  const installed = window.matchMedia?.('(display-mode: standalone)').matches || window.matchMedia?.('(display-mode: window-controls-overlay)').matches;
+  const stateText = active ? `● ${formatClock(activeMs)} · ${t('miniWorking')}` : t('miniNotStarted');
+  document.title = installed ? stateText : (active ? `● ${formatClock(activeMs)} · ${t('appName')}` : t('appName'));
 
   const todayMs = (live.completedTotals[live.todayKey] || 0) + (active && active.startLocalDate === live.todayKey ? activeMs : 0);
   $('todayTotal').textContent = active ? hmLive(todayMs) : hm(todayMs);

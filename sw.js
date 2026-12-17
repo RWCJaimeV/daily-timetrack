@@ -7,7 +7,7 @@
 //  - Fonts and icons: use the saved copy (they rarely change).
 // Bump CACHE_VERSION when you release changes.
 
-const CACHE_VERSION = 'dtt-v1.2.3';
+const CACHE_VERSION = 'dtt-v1.2.4';
 const APP_SHELL = [
   './',
   './index.html',
