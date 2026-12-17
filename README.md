@@ -76,7 +76,7 @@ What you'll see:
 
 ### Mini clock
 
-Click **Mini clock** (top-right of the timer) to open a small window that **stays on top of everything** (Excel, Outlook, NetSuite…). It shows:
+Click **Mini clock** (top-right of the timer) to open a small window that **stays on top of everything** (Excel, Outlook, NetSuite…). Its first line shows the app name and status (the thin bar above it is the browser's and always shows the web address). It shows:
 
 - **Working:** live timer, start time and today's total, with a dark stop button (Finish).
 - **Not started:** today's total and session count, with a red play button (Start).
@@ -84,7 +84,7 @@ Click **Mini clock** (top-right of the timer) to open a small window that **stay
 - **Saved · 2h 15m:** for 6 seconds after you finish, with **Undo** (reopens the session).
 - **Compact:** drag the window narrower and it keeps just the timer and the button.
 
-After you tap **Start now** or **Keep going** in a check-in, it opens by itself. It closes if you close the main app window; minimizing the main window is fine. It works in Edge and Chrome on a computer (not on iPhone).
+It opens by itself whenever you press **Start** (main button, mini clock, or a check-in) and after **Keep going**, so while you work you can just minimize the app and the mini clock stays on top. (Browsers don't allow it to open on its own when you minimize; the Start click is what makes it possible.) It closes if you close the main app window; minimizing the main window is fine. It works in Edge and Chrome on a computer (not on iPhone).
 
 ### Several sessions a day, adding and editing (v1.2)
 

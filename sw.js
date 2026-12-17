@@ -3,7 +3,7 @@
 // Strategy: serve from cache immediately, refresh the cache in the background
 // ("stale-while-revalidate"). Bump CACHE_VERSION when you release changes.
 
-const CACHE_VERSION = 'dtt-v1.2.0';
+const CACHE_VERSION = 'dtt-v1.2.2';
 const APP_SHELL = [
   './',
   './index.html',

@@ -488,6 +488,7 @@ async function onMainButton() {
       lastSaved = null;
       service.start();
       toast(t('toastStarted'));
+      autoOpenMiniClock(); // uses this click, so the browser allows the floating window
     }
   } catch (err) {
     showError(err);

@@ -32,7 +32,12 @@ function css() {
     --accent:#F0433A; --btn-run:#3A3F4B; --btn-idle:#E0281A; --amber:#F59E0B; --soft:#2E2924; } }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:'Mulish',system-ui,'Segoe UI',sans-serif; overflow:hidden; }
-  .wrap { height:100%; display:flex; align-items:center; gap:12px; padding:8px 14px 8px 16px; }
+  .root { height:100%; display:flex; flex-direction:column; }
+  .top { display:flex; align-items:center; gap:7px; padding:8px 14px 0 16px; min-width:0; }
+  .mark { width:16px; height:16px; border-radius:4px; background:#D41F10; display:inline-flex; align-items:center; justify-content:center; flex:none; }
+  .name { font-family:'Barlow Condensed','Arial Narrow',sans-serif; font-weight:700; font-size:13px; letter-spacing:.06em; text-transform:uppercase; white-space:nowrap; }
+  .top .status { margin-left:auto; }
+  .wrap { flex:1; display:flex; align-items:center; gap:12px; padding:2px 14px 8px 16px; min-height:0; }
   .info { flex:1; min-width:0; }
   .status { display:flex; align-items:center; gap:6px; font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .dot { width:8px; height:8px; border-radius:50%; background:var(--muted); flex:none; }
@@ -41,7 +46,7 @@ function css() {
   .long .status { color:var(--amber); } .long .dot { background:var(--amber); }
   @keyframes pulse { 50% { opacity:.4; } }
   @media (prefers-reduced-motion: reduce) { .dot { animation:none !important; } }
-  .timer { font-family:'Barlow Condensed','Arial Narrow',sans-serif; font-variant-numeric:tabular-nums; font-size:44px; font-weight:700; line-height:1; margin:3px 0 3px; }
+  .timer { font-family:'Barlow Condensed','Arial Narrow',sans-serif; font-variant-numeric:tabular-nums; font-size:44px; font-weight:700; line-height:1; margin:0 0 3px; }
   .idle .timer { color:var(--muted); }
   .sub { font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .long .sub { color:var(--amber); font-weight:700; }
@@ -54,13 +59,14 @@ function css() {
   .ico-play { width:0; height:0; border-left:15px solid #fff; border-top:9px solid transparent; border-bottom:9px solid transparent; margin-left:4px; }
   .idle .ico-stop, .running .ico-play, .long .ico-play { display:none; }
   .saved-view { display:none; }
-  .saved .info, .saved .action { display:none; }
+  .saved .info, .saved .action, .saved .top .status { display:none; }
   .saved .saved-view { display:flex; align-items:center; gap:14px; flex:1; min-width:0; }
   .check { width:44px; height:44px; border-radius:50%; background:var(--soft); display:flex; align-items:center; justify-content:center; flex:none; }
-  .saved-title { font-family:'Barlow Condensed','Arial Narrow',sans-serif; font-size:24px; font-weight:700; }
+  .saved-title { font-family:'Barlow Condensed','Arial Narrow',sans-serif; font-size:24px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .undo { margin-left:auto; border:1px solid var(--edge); background:none; color:var(--text); border-radius:999px; padding:7px 12px; font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
   /* Compact: when the window is made narrow, keep just the timer and the button. */
   @media (max-width: 250px) {
+    .top { display:none; }
     .wrap { gap:8px; padding:6px 8px 6px 12px; }
     .status span:last-child, .sub, .btn-label, .undo { display:none; }
     .timer { font-size:30px; margin:0; }
@@ -84,7 +90,7 @@ export async function openMiniClock({ onToggle, onUndo, title = 'Daily TimeTrack
   if (!miniClockSupported()) return false;
   if (miniClockOpen()) { pipWindow.focus?.(); return true; }
 
-  pipWindow = await window.documentPictureInPicture.requestWindow({ width: 320, height: 106 });
+  pipWindow = await window.documentPictureInPicture.requestWindow({ width: 320, height: 124 });
   const doc = pipWindow.document;
   doc.title = title;
   const style = doc.createElement('style');
@@ -92,9 +98,14 @@ export async function openMiniClock({ onToggle, onUndo, title = 'Daily TimeTrack
   doc.head.appendChild(style);
 
   doc.body.innerHTML = `
-    <div class="wrap idle" id="wrap">
+    <div class="root idle" id="root">
+    <div class="top">
+      <span class="mark" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="none" stroke="#fff" stroke-width="3"/><path d="M12 13V9" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg></span>
+      <span class="name" id="name"></span>
+      <span class="status"><span class="dot"></span><span id="status"></span></span>
+    </div>
+    <div class="wrap">
       <div class="info">
-        <div class="status"><span class="dot"></span><span id="status"></span></div>
         <div class="timer" id="timer">00:00:00</div>
         <div class="sub" id="sub"></div>
       </div>
@@ -107,9 +118,10 @@ export async function openMiniClock({ onToggle, onUndo, title = 'Daily TimeTrack
         <div style="min-width:0"><div class="saved-title" id="savedTitle"></div><div class="sub" id="savedSub"></div></div>
         <button type="button" class="undo" id="undo"></button>
       </div>
+    </div>
     </div>`;
   els = {
-    wrap: doc.getElementById('wrap'),
+    wrap: doc.getElementById('root'),
     status: doc.getElementById('status'),
     timer: doc.getElementById('timer'),
     sub: doc.getElementById('sub'),
@@ -120,6 +132,7 @@ export async function openMiniClock({ onToggle, onUndo, title = 'Daily TimeTrack
     undo: doc.getElementById('undo'),
   };
   els.undo.textContent = undoLabel;
+  doc.getElementById('name').textContent = title;
   els.btn.addEventListener('click', () => onToggle());
   els.undo.addEventListener('click', () => onUndo?.());
   pipWindow.addEventListener('pagehide', () => { pipWindow = null; els = null; });
@@ -133,7 +146,7 @@ export async function openMiniClock({ onToggle, onUndo, title = 'Daily TimeTrack
  */
 export function updateMiniClock(v) {
   if (!miniClockOpen() || !els) return;
-  els.wrap.className = `wrap ${v.mode}`;
+  els.wrap.className = `root ${v.mode}`;
   els.status.textContent = v.status;
   els.timer.textContent = v.timer;
   els.sub.textContent = v.sub;
