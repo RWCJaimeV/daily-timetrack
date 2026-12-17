@@ -127,7 +127,7 @@ Tips:
 - iPhone keeps the data of Home-Screen apps, but it's still a good habit to **Export backup** now and then (it saves a file you can keep in Files/iCloud Drive).
 
 ### Updating the app later
-Change the files, then raise the version number in **both** `js/config.js` (`APP_VERSION`) and `sw.js` (`CACHE_VERSION`). Upload the files again. The next time the app opens, it downloads the new version in the background and shows a **"A new version is ready — Reload"** message.
+Change the files, then raise the version number in **both** `js/config.js` (`APP_VERSION`) and `sw.js` (`CACHE_VERSION`). Upload the files again. Wait for GitHub to publish (1–2 minutes), then close the app and open it again: it loads the new version right away (since v1.2.3 the app always asks the server for its code first and only uses its saved copy when offline). You may also see **"A new version is ready — Reload"**; clicking it is harmless.
 
 ---
 
