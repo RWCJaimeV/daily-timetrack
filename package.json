@@ -1,0 +1,10 @@
+{
+  "name": "daily-timetrack",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Daily TimeTrack - one-button time tracking PWA",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}

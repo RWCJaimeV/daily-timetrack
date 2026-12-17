@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Daily TimeTrack</title>
+  <meta name="description" content="Track the start and end of your daily work sessions with one button.">
+  <meta name="theme-color" content="#1C1E26">
+  <meta name="color-scheme" content="light dark">
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+
+  <!-- iPhone home-screen app -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="TimeTrack">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+  <link rel="preload" href="fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="appbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="13" r="8" fill="none" stroke="#fff" stroke-width="2"/><path d="M12 13V9M12 13l3 1.5M10 2h4" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+        </span>
+        <div>
+          <h1 data-i18n="appName">Daily TimeTrack</h1>
+          <p class="today-label" id="todayLabel"></p>
+        </div>
+      </div>
+      <div class="today-total" aria-live="polite">
+        <span class="today-total-label" data-i18n="today">Today</span>
+        <span class="today-total-value" id="todayTotal">0h 00m</span>
+      </div>
+    </header>
+
+    <main>
+      <!-- Main tracker card -->
+      <section class="tracker" id="tracker" data-state="idle" aria-labelledby="statusText">
+        <button type="button" class="popout-btn" id="popoutBtn" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>
+          <span data-i18n="miniClock">Mini clock</span>
+        </button>
+        <div class="status-chip">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="statusText" data-i18n="noActive">No active session</span>
+        </div>
+
+        <div class="timer" id="timer" role="timer" aria-live="off">00:00:00</div>
+
+        <div class="tracker-meta">
+          <p id="startedText"></p>
+          <p id="countsTowardText"></p>
+        </div>
+
+        <button type="button" class="main-btn" id="mainBtn">
+          <span id="mainBtnLabel" data-i18n="start">Start</span>
+        </button>
+
+        <div class="secondary-actions" id="secondaryActions" hidden>
+          <button type="button" class="btn btn-ghost" id="restartBtn" data-i18n="restart">Restart</button>
+          <button type="button" class="btn btn-ghost" id="editStartBtn" data-i18n="editStart">Edit start</button>
+        </div>
+      </section>
+
+      <!-- History -->
+      <section class="history" aria-labelledby="historyTitle">
+        <div class="history-head">
+          <h2 id="historyTitle" data-i18n="history">History</h2>
+          <button type="button" class="add-btn" id="addBtn">
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+            <span data-i18n="addSession">Add session</span>
+          </button>
+        </div>
+        <div id="historyList"></div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-actions">
+        <button type="button" class="link-btn" id="exportBtn" data-i18n="exportBackup">Export backup</button>
+        <button type="button" class="link-btn" id="importBtn" data-i18n="importBackup">Import backup</button>
+        <button type="button" class="link-btn" id="remindersBtn"></button>
+        <button type="button" class="link-btn" id="langBtn" data-i18n="language">Español</button>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+      <p class="footer-note"><span data-i18n="storageNote">Data is stored only on this device (Phase 1).</span> · v<span id="appVersion"></span></p>
+    </footer>
+  </div>
+
+  <!-- Confirmation dialog -->
+  <dialog id="confirmDialog" class="dialog">
+    <form method="dialog">
+      <h3 id="confirmTitle"></h3>
+      <p id="confirmBody"></p>
+      <div class="dialog-actions">
+        <button value="cancel" class="btn btn-ghost" id="confirmCancel" data-i18n="cancel">Cancel</button>
+        <button value="ok" class="btn btn-primary" id="confirmOk" data-i18n="confirm">Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Check-in dialog ("Start the clock?" / "Still working?") -->
+  <dialog id="checkinDialog" class="dialog checkin">
+    <form method="dialog">
+      <h3 id="checkinTitle"></h3>
+      <p id="checkinBody"></p>
+      <div class="checkin-actions">
+        <button value="primary" class="btn btn-primary checkin-primary" id="checkinPrimary"></button>
+        <button value="lock" class="btn btn-ghost" id="checkinLock" hidden></button>
+        <button value="secondary" class="btn btn-ghost" id="checkinSecondary"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Edit dialog: separate date and time fields -->
+  <dialog id="editDialog" class="dialog sheet">
+    <form id="editForm" novalidate>
+      <span class="sheet-grip" aria-hidden="true"></span>
+      <h3 id="editTitle"></h3>
+      <p class="dialog-sub" id="editSub"></p>
+      <p class="dialog-note" id="editNote" hidden></p>
+      <fieldset class="field-group" id="editStartField">
+        <legend data-i18n="labelStart">Start</legend>
+        <div class="field-row">
+          <label class="field field-date"><span data-i18n="labelDate">Date</span><input type="date" id="editStartDate"></label>
+          <label class="field field-time"><span data-i18n="labelTime">Time</span><input type="time" id="editStartTime"></label>
+        </div>
+      </fieldset>
+      <fieldset class="field-group" id="editEndField">
+        <legend data-i18n="labelFinish">Finish</legend>
+        <div class="field-row">
+          <label class="field field-date"><span data-i18n="labelDate">Date</span><input type="date" id="editEndDate"></label>
+          <label class="field field-time"><span data-i18n="labelTime">Time</span><input type="time" id="editEndTime"></label>
+        </div>
+      </fieldset>
+      <div class="duration-box" id="editPreviewBox"><span id="editPreviewLabel"></span><strong id="editPreview"></strong></div>
+      <p class="dialog-hint" id="editWas"></p>
+      <p class="dialog-error" id="editError" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" id="editCancel" data-i18n="cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" data-i18n="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Add a missed session -->
+  <dialog id="addDialog" class="dialog sheet">
+    <form id="addForm" novalidate>
+      <span class="sheet-grip" aria-hidden="true"></span>
+      <h3 data-i18n="addTitle">Add a missed session</h3>
+      <p class="dialog-sub" data-i18n="addSub">For time you worked but forgot to record.</p>
+      <label class="field"><span data-i18n="labelDate">Date</span><input type="date" id="addDate"></label>
+      <div class="field-row">
+        <label class="field" id="addStartField"><span data-i18n="labelStartTime">Start time</span><input type="time" id="addStart"></label>
+        <label class="field" id="addEndField"><span data-i18n="labelFinishTime">Finish time</span><input type="time" id="addEnd"></label>
+      </div>
+      <label class="switch-row">
+        <span data-i18n="nextDayToggle">Finishes the next day</span>
+        <input type="checkbox" id="addNextDay" class="switch">
+      </label>
+      <div class="warning-box" id="addWarning" role="alert" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 3 2 20h20L12 3Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 10v4M12 17v.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span id="addWarningText"></span>
+      </div>
+      <div class="duration-line"><span data-i18n="labelDuration">Duration</span><strong id="addDuration">–</strong></div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" id="addCancel" data-i18n="cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="addSubmit" data-i18n="addSession">Add session</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden>
+    <span id="toastText"></span>
+    <button type="button" class="link-btn" id="toastAction" hidden></button>
+  </div>
+
+  <!-- Shown only if someone double-clicks index.html (file://), where apps can't run. -->
+  <div id="fileWarning" class="file-warning" hidden></div>
+  <script>
+    if (location.protocol === 'file:') {
+      var w = document.getElementById('fileWarning');
+      w.textContent = 'Daily TimeTrack must be opened through a local web server. On Windows, double-click "Start Daily TimeTrack.bat". See README.md.';
+      w.hidden = false;
+    }
+  </script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
